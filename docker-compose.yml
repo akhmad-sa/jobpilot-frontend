@@ -1,0 +1,22 @@
+#website/jobpilot/docker-compose.yml
+services:
+  jobpilot-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    image: jobpilot-frontend:1.0.0
+    pull_policy: build
+    container_name: jobpilot-web
+    restart: unless-stopped
+    env_file: .env
+    mem_limit: 350m
+    mem_reservation: 192m
+    networks:
+      - web_network
+
+networks:
+  web_network:
+    external: true
+    name: docker_web_network
