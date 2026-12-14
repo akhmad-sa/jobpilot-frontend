@@ -10,7 +10,7 @@ import {
   Settings,
   X,
 } from "lucide-react";
-
+import LogoutButton from "./LogoutButton";
 export type NavId =
   | "dashboard"
   | "discovery"
@@ -146,6 +146,7 @@ export function Sidebar({
           Phase 1 Foundation · Personal MVP
         </div>
       </div>
+      <LogoutButton className="mt-4 w-full" />
     </div>
   );
 
