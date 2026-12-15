@@ -36,11 +36,43 @@ export interface DiscoveredJobItem {
   location: string | null;
   country_code: string | null;
   is_remote: boolean;
+  job_type: "remote" | "hybrid" | "onsite" | string;
   source_url: string | null;
   provider: string | null;
   user_labels: string[];
   status: string;
   discovered_at: string;
+}
+
+export interface PaginatedJobsResponse {
+  items: DiscoveredJobItem[];
+  has_more: boolean;
+  next_offset: number;
+}
+
+export interface JobQueryFilters {
+  q?: string;
+  job_source?: string;
+  job_type?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function fetchDiscoveredJobs(
+  filters: JobQueryFilters = {}
+): Promise<PaginatedJobsResponse> {
+  const params = new URLSearchParams();
+  if (filters.q?.trim()) params.set("q", filters.q.trim());
+  if (filters.job_source && filters.job_source !== "all") {
+    params.set("job_source", filters.job_source);
+  }
+  if (filters.job_type && filters.job_type !== "all") {
+    params.set("job_type", filters.job_type);
+  }
+  params.set("limit", String(filters.limit ?? 15));
+  params.set("offset", String(filters.offset ?? 0));
+
+  return apiFetch<PaginatedJobsResponse>(`/ingestion/jobs?${params.toString()}`);
 }
 
 export async function checkBackendHealth(): Promise<BackendHealth> {
@@ -86,7 +118,6 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
 
 export const getGmailConnectUrl = () => `${getBaseUrl()}/auth/google/login?mode=connect`;
 export const fetchJobSources = () => apiFetch<JobSourceItem[]>("/integrations/sources");
-export const fetchDiscoveredJobs = (limit = 30) => apiFetch<DiscoveredJobItem[]>(`/ingestion/jobs?limit=${limit}`);
 export const triggerSyncAll = () =>
   apiFetch<{ sources_processed: number; items_fetched: number; new_jobs_discovered: number; duplicates_skipped: number }>(
     "/ingestion/sync-all",

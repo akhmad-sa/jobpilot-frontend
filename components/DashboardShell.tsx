@@ -97,10 +97,10 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
     setLoadingData(true);
     try {
       const [jobsData, sourcesData] = await Promise.all([
-        fetchDiscoveredJobs(30),
+        fetchDiscoveredJobs({limit: 50}),
         fetchJobSources(),
       ]);
-      setJobs(jobsData);
+      setJobs(jobsData.items);
       setSources(sourcesData);
     } catch {
       // Penanganan sesi 401 sudah ditangani otomatis oleh apiFetch
@@ -213,9 +213,8 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
               <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <div className="lg:col-span-2">
                   <DiscoveredJobs
-                    jobs={jobs}
-                    loading={loadingData}
-                    onRefresh={() => void loadPhase2Data()}
+                    sources={sources}
+                    onDataMutated={() => void loadPhase2Data()}
                   />
                 </div>
                 <div className="lg:col-span-1">
@@ -230,9 +229,8 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
             <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <div className="lg:col-span-2">
                 <DiscoveredJobs
-                  jobs={jobs}
-                  loading={loadingData}
-                  onRefresh={() => void loadPhase2Data()}
+                  sources={sources}
+                  onDataMutated={() => void loadPhase2Data()}
                 />
               </div>
               <div className="lg:col-span-1">
