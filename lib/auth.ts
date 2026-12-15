@@ -57,6 +57,13 @@ export function initiateGoogleOAuth(mode: "login" | "connect_source" = "login") 
   window.location.href = targetUrl;
 }
 
+export function logoutUser(redirectTo: string = "/login") {
+  clearAuthToken();
+  if (typeof window !== "undefined") {
+    // Menggunakan window.location.replace agar riwayat halaman sebelumnya ter-reset bersih
+    window.location.replace(redirectTo);
+  }
+}
 export async function fetchEmailSources() {
   const res = await fetch(`${API_URL}/integrations/sources`);
   if (!res.ok) return [];

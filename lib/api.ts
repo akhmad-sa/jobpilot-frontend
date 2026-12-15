@@ -1,3 +1,5 @@
+import { logoutUser } from "./auth";
+
 const getBaseUrl = () => {
   if (typeof window === "undefined") {
     return process.env.INTERNAL_API_URL || "http://jobpilot-api:8000/api/v1";
@@ -12,6 +14,35 @@ export interface BackendHealth {
   version?: string;
 }
 
+export interface JobSourceItem {
+  id: string;
+  source_type: string;
+  provider: string;
+  source_name: string;
+  is_active: boolean;
+  last_synced_at: string | null;
+  include_keywords: string[];
+  exclude_keywords: string[];
+  watch_labels?: string[];
+  feed_url?: string | null;
+  country_code?: string | null;
+  remote_only?: boolean;
+}
+
+export interface DiscoveredJobItem {
+  id: string;
+  title: string;
+  company: string;
+  location: string | null;
+  country_code: string | null;
+  is_remote: boolean;
+  source_url: string | null;
+  provider: string | null;
+  user_labels: string[];
+  status: string;
+  discovered_at: string;
+}
+
 export async function checkBackendHealth(): Promise<BackendHealth> {
   try {
     const res = await fetch(`${getBaseUrl()}/health`, {
@@ -23,3 +54,64 @@ export async function checkBackendHealth(): Promise<BackendHealth> {
     return { status: "offline", database: "disconnected" };
   }
 }
+
+export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = typeof window !== "undefined" ? localStorage.getItem("jobpilot_token") : null;
+  const headers = new Headers(options.headers || {});
+
+  if (!headers.has("Content-Type") && options.body) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${getBaseUrl()}${endpoint}`, {
+    ...options,
+    headers,
+  });
+
+  if (res.status === 401) {
+    logoutUser("/login");
+    throw new Error("Sesi berakhir, silakan masuk kembali.");
+  }
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.detail || `Permintaan gagal (${res.status})`);
+  }
+
+  return res.json();
+}
+
+export const getGmailConnectUrl = () => `${getBaseUrl()}/auth/google/login?mode=connect`;
+export const fetchJobSources = () => apiFetch<JobSourceItem[]>("/integrations/sources");
+export const fetchDiscoveredJobs = (limit = 30) => apiFetch<DiscoveredJobItem[]>(`/ingestion/jobs?limit=${limit}`);
+export const triggerSyncAll = () =>
+  apiFetch<{ sources_processed: number; items_fetched: number; new_jobs_discovered: number; duplicates_skipped: number }>(
+    "/ingestion/sync-all",
+    { method: "POST" }
+  );
+export const parseSingleJobUrl = (url: string) =>
+  apiFetch<{ status: string; job_id: string; title: string; company: string }>("/ingestion/parse-url", {
+    method: "POST",
+    body: JSON.stringify({ url }),
+  });
+export const registerDirectorySource = (payload: {
+  provider: string;
+  feed_url?: string;
+  include_keywords: string[];
+  remote_only?: boolean;
+}) =>
+  apiFetch<{ status: string; source_id: string; source_name: string }>("/integrations/directories", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+export const updateSourceRules = (
+  sourceId: string,
+  payload: { watch_labels: string[]; include_keywords: string[]; exclude_keywords: string[] }
+) =>
+  apiFetch(`/integrations/sources/${sourceId}/rules`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });

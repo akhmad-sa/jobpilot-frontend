@@ -3,16 +3,23 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
-  Briefcase,
-  CheckSquare,
   Compass,
+  Globe,
+  Layers,
   Radar,
   Sparkles,
 } from "lucide-react";
-import { checkBackendHealth, type BackendHealth } from "@/lib/api";
+import {
+  checkBackendHealth,
+  fetchDiscoveredJobs,
+  fetchJobSources,
+  type BackendHealth,
+  type DiscoveredJobItem,
+  type JobSourceItem,
+} from "@/lib/api";
+import { DiscoveredJobs } from "./DiscoveredJobs";
 import { IntegrationStatus } from "./IntegrationStatus";
 import { MetricCard } from "./MetricCard";
-import { RecentMatches } from "./RecentMatches";
 import { NAV_ITEMS, Sidebar, type NavId } from "./Sidebar";
 import { Topbar } from "./Topbar";
 
@@ -21,19 +28,9 @@ interface DashboardShellProps {
 }
 
 const MODULE_DESCRIPTIONS: Record<
-  Exclude<NavId, "dashboard">,
+  Exclude<NavId, "dashboard" | "discovery">,
   { phase: string; summary: string; capabilities: string[] }
 > = {
-  discovery: {
-    phase: "Phase 2 — Email & Feed Intelligence",
-    summary:
-      "Automated extraction, deduplication, and visa-signal parsing from Gmail job alerts and curated RSS/career feeds.",
-    capabilities: [
-      "Gmail OAuth2 / IMAP alert parsing",
-      "Duplicate job detection across sources",
-      "Visa sponsorship evidence classification",
-    ],
-  },
   applications: {
     phase: "Phase 4 — Human-in-the-Loop Pipeline",
     summary:
@@ -82,6 +79,10 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
   const [health, setHealth] = useState<BackendHealth>(initialHealth);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const [jobs, setJobs] = useState<DiscoveredJobItem[]>([]);
+  const [sources, setSources] = useState<JobSourceItem[]>([]);
+  const [loadingData, setLoadingData] = useState(true);
+
   const refreshHealth = useCallback(async () => {
     setIsRefreshing(true);
     try {
@@ -92,6 +93,26 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
     }
   }, []);
 
+  const loadPhase2Data = useCallback(async () => {
+    setLoadingData(true);
+    try {
+      const [jobsData, sourcesData] = await Promise.all([
+        fetchDiscoveredJobs(30),
+        fetchJobSources(),
+      ]);
+      setJobs(jobsData);
+      setSources(sourcesData);
+    } catch {
+      // Penanganan sesi 401 sudah ditangani otomatis oleh apiFetch
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPhase2Data();
+  }, [loadPhase2Data]);
+
   useEffect(() => {
     const timer = setInterval(() => {
       void refreshHealth();
@@ -99,13 +120,24 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
     return () => clearInterval(timer);
   }, [refreshHealth]);
 
-  const currentItem =
-    NAV_ITEMS.find((item) => item.id === activeNav) ?? NAV_ITEMS[0];
+  const currentItem = NAV_ITEMS.find((item) => item.id === activeNav) ?? NAV_ITEMS[0];
 
   const subtitle =
     activeNav === "dashboard"
       ? "Personal Job Hunting Intelligence Platform — Overview & Pipeline"
+      : activeNav === "discovery"
+      ? "Phase 2 — Multi-Source Job Directory & Email Ingestion"
       : MODULE_DESCRIPTIONS[activeNav].phase;
+
+  // Kalkulasi metrik nyata dari data PostgreSQL Fase 2
+  const remoteJobsCount = jobs.filter((j) => j.is_remote).length;
+  const activeSourcesCount = sources.filter((s) => s.is_active).length;
+  const uniqueProvidersCount = new Set(
+    jobs.map((j) => j.provider).filter(Boolean)
+  ).size;
+  const discoveredQueueCount = jobs.filter(
+    (j) => j.status === "DISCOVERED"
+  ).length;
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -122,7 +154,10 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
           subtitle={subtitle}
           health={health}
           isRefreshing={isRefreshing}
-          onRefreshHealth={() => void refreshHealth()}
+          onRefreshHealth={() => {
+            void refreshHealth();
+            void loadPhase2Data();
+          }}
           onOpenMobileMenu={() => setMobileOpen(true)}
         />
 
@@ -135,47 +170,78 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
               >
                 <MetricCard
                   label="Total Jobs Discovered"
-                  value="24"
-                  trend="+6 this week"
-                  trendTone="positive"
-                  subtitle="Across 4 target countries"
+                  value={loadingData ? "..." : String(jobs.length)}
+                  trend={
+                    uniqueProvidersCount > 0
+                      ? `${uniqueProvidersCount} channels`
+                      : "Standby"
+                  }
+                  trendTone={jobs.length > 0 ? "positive" : "neutral"}
+                  subtitle="Deduplicated via SHA-256"
                   icon={Radar}
                 />
                 <MetricCard
-                  label="High-Priority Matches (85+)"
-                  value="3"
-                  trend="89% avg"
-                  trendTone="positive"
-                  subtitle="Semantic & visa fit verified"
-                  icon={Sparkles}
+                  label="Remote Opportunities"
+                  value={loadingData ? "..." : String(remoteJobsCount)}
+                  trend={
+                    jobs.length > 0
+                      ? `${Math.round((remoteJobsCount / jobs.length) * 100)}% remote`
+                      : "0%"
+                  }
+                  trendTone={remoteJobsCount > 0 ? "positive" : "neutral"}
+                  subtitle="Global & cross-border roles"
+                  icon={Globe}
                 />
                 <MetricCard
-                  label="Awaiting Approval"
-                  value="2"
-                  trend="Action needed"
-                  trendTone="warning"
-                  subtitle="Human review before tailoring"
-                  icon={CheckSquare}
+                  label="Connected Sources"
+                  value={loadingData ? "..." : String(activeSourcesCount)}
+                  trend={activeSourcesCount > 0 ? "Active sync" : "Add source"}
+                  trendTone={activeSourcesCount > 0 ? "positive" : "warning"}
+                  subtitle="Email & Job Directories"
+                  icon={Layers}
                 />
                 <MetricCard
-                  label="Applications in Progress"
-                  value="1"
-                  trend="Drafting CV"
+                  label="Ready for AI Scoring"
+                  value={loadingData ? "..." : String(discoveredQueueCount)}
+                  trend="Phase 3 Queue"
                   trendTone="neutral"
-                  subtitle="Active pipeline stage"
-                  icon={Briefcase}
+                  subtitle="Status: DISCOVERED"
+                  icon={Sparkles}
                 />
               </section>
 
               <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <div className="lg:col-span-2">
-                  <RecentMatches />
+                  <DiscoveredJobs
+                    jobs={jobs}
+                    loading={loadingData}
+                    onRefresh={() => void loadPhase2Data()}
+                  />
                 </div>
                 <div className="lg:col-span-1">
-                  <IntegrationStatus health={health} />
+                  <IntegrationStatus
+                    health={health}
+                    onSourcesChanged={() => void loadPhase2Data()}
+                  />
                 </div>
               </section>
             </>
+          ) : activeNav === "discovery" ? (
+            <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+              <div className="lg:col-span-2">
+                <DiscoveredJobs
+                  jobs={jobs}
+                  loading={loadingData}
+                  onRefresh={() => void loadPhase2Data()}
+                />
+              </div>
+              <div className="lg:col-span-1">
+                <IntegrationStatus
+                  health={health}
+                  onSourcesChanged={() => void loadPhase2Data()}
+                />
+              </div>
+            </section>
           ) : (
             <section className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
