@@ -146,3 +146,16 @@ export const updateSourceRules = (
     method: "PUT",
     body: JSON.stringify(payload),
   });
+
+export const submitInboxConsent = (payload: {
+  channel: "gmail" | "imap";
+  accepted_readonly_scope: boolean;
+  accepted_token_encryption: boolean;
+}) =>
+  apiFetch<{ status: string; audit_id: string; channel: string; redirect_url?: string }>(
+    "/integrations/inbox-consent",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
