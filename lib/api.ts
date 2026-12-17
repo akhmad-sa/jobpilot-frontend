@@ -27,6 +27,7 @@ export interface JobSourceItem {
   feed_url?: string | null;
   country_code?: string | null;
   remote_only?: boolean;
+  location?: string;
 }
 
 export interface DiscoveredJobItem {
@@ -133,6 +134,7 @@ export const registerDirectorySource = (payload: {
   feed_url?: string;
   include_keywords: string[];
   remote_only?: boolean;
+  location?: string;
 }) =>
   apiFetch<{ status: string; source_id: string; source_name: string }>("/integrations/directories", {
     method: "POST",

@@ -45,6 +45,8 @@ export function IntegrationStatus({
   const [editLabels, setEditLabels] = useState("");
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
+  const [location, setLocation] = useState("Indonesia");
+
   const connectedInboxes = sources.filter(
     (s) => s.is_active && (s.source_type === "gmail" || s.source_type === "imap")
   );
@@ -119,6 +121,7 @@ export function IntegrationStatus({
         feed_url: provider === "custom_rss" ? customFeedUrl.trim() : undefined,
         include_keywords: kwList,
         remote_only: remoteOnly,
+        location: location.trim(),
       });
       setActionNotice(`Sumber ditambahkan: ${res.source_name}`);
       setShowAddForm(false);
@@ -348,11 +351,37 @@ export function IntegrationStatus({
                 onChange={(e) => setProvider(e.target.value)}
                 className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
               >
+                <option value="linkedin">LinkedIn Public Jobs (Guest Search)</option>
                 <option value="arbeitnow">Arbeitnow (Germany & EU)</option>
-                <option value="workinfinland">Work in Finland (RSS)</option>
+                <option value="workinfinland">Work in Finland </option>
                 <option value="weworkremotely">We Work Remotely (RSS)</option>
                 <option value="custom_rss">Custom RSS Feed URL</option>
               </select>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Target Lokasi (opsional)
+                </label>
+                <input
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="Contoh: Indonesia, Finland, Germany, atau kosongkan"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {["Indonesia", "Finland", "Germany", "Estonia", "New Zealand"].map((loc) => (
+                    <button
+                      key={loc}
+                      type="button"
+                      onClick={() => setLocation(loc)}
+                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100"
+                    >
+                      {loc}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {provider === "custom_rss" && (
                 <input
