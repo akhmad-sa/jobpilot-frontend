@@ -142,11 +142,22 @@ export const registerDirectorySource = (payload: {
   });
 export const updateSourceRules = (
   sourceId: string,
-  payload: { watch_labels: string[]; include_keywords: string[]; exclude_keywords: string[] }
+  payload: { 
+    watch_labels: string[]; 
+    include_keywords: string[]; 
+    exclude_keywords: string[];
+    location?: string | null;
+    locations?: string[] | null;
+  }
 ) =>
   apiFetch(`/integrations/sources/${sourceId}/rules`, {
     method: "PUT",
     body: JSON.stringify(payload),
+  });
+
+export const deleteJobSource = (sourceId: string) =>
+  apiFetch<{ status: string; source_id: string }>(`/integrations/sources/${sourceId}`, {
+    method: "DELETE",
   });
 
 export const submitInboxConsent = (payload: {
