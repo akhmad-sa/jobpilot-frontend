@@ -39,7 +39,14 @@ export interface DiscoveredJobItem {
   is_remote: boolean;
   job_type: "remote" | "hybrid" | "onsite" | string;
   source_url: string | null;
+  description_preview: string;
+  raw_description: string;
+  salary: string | null;
+  employment_type: string | null;
+  visa_sponsorship_hint: boolean;
+  tags: string[];
   provider: string | null;
+  enrichment_status: "PENDING_URL_FETCH" | "ENRICHED" | "FALLBACK_HEADLINE" | null;
   user_labels: string[];
   status: string;
   discovered_at: string;
@@ -60,7 +67,8 @@ export interface JobQueryFilters {
 }
 
 export async function fetchDiscoveredJobs(
-  filters: JobQueryFilters = {}
+  filters: JobQueryFilters = {},
+  signal?: AbortSignal
 ): Promise<PaginatedJobsResponse> {
   const params = new URLSearchParams();
   if (filters.q?.trim()) params.set("q", filters.q.trim());
@@ -73,7 +81,7 @@ export async function fetchDiscoveredJobs(
   params.set("limit", String(filters.limit ?? 15));
   params.set("offset", String(filters.offset ?? 0));
 
-  return apiFetch<PaginatedJobsResponse>(`/ingestion/jobs?${params.toString()}`);
+  return apiFetch<PaginatedJobsResponse>(`/ingestion/jobs?${params.toString()}`, { signal });
 }
 
 export async function checkBackendHealth(): Promise<BackendHealth> {

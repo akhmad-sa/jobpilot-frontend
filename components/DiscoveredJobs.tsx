@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Briefcase,
-  ExternalLink,
+  ChevronRight,
   Filter,
   Link2,
   Loader2,
@@ -18,6 +18,7 @@ import {
   type DiscoveredJobItem,
   type JobSourceItem,
 } from "@/lib/api";
+import { JobCard } from "@/components/JobCard";
 
 interface DiscoveredJobsProps {
   sources: JobSourceItem[];
@@ -33,6 +34,89 @@ const JOB_TYPE_OPTIONS = [
 
 const PAGE_LIMIT = 15;
 
+const JOB_TYPE_BADGE_STYLES: Record<string, string> = {
+  remote: "bg-emerald-50 text-emerald-700",
+  hybrid: "bg-sky-50 text-sky-700",
+  onsite: "bg-slate-100 text-slate-600",
+};
+
+function formatDiscoveryDate(isoDate?: string | null): string | null {
+  if (!isoDate) return null;
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+interface JobListRowProps {
+  job: DiscoveredJobItem;
+  isSelected: boolean;
+  onSelect: (job: DiscoveredJobItem) => void;
+}
+
+/**
+ * Baris ringkas reusable untuk daftar Discovered Jobs.
+ * Menggunakan <button> native agar aksesibilitas keyboard (Enter/Space/Tab) rapi.
+ */
+function JobListRow({ job, isSelected, onSelect }: JobListRowProps) {
+  const locationText = [job.location, job.country_code]
+    .filter(Boolean)
+    .join(", ");
+  const dateText = formatDiscoveryDate(job.discovered_at);
+  const metaText = [job.company, locationText, dateText]
+    .filter(Boolean)
+    .join(" · ");
+  const jobTypeCls =
+    JOB_TYPE_BADGE_STYLES[job.job_type] ?? JOB_TYPE_BADGE_STYLES.onsite;
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(job)}
+      aria-pressed={isSelected}
+      className={`group flex w-full flex-col justify-between gap-2 px-5 py-3.5 text-left transition-colors sm:flex-row sm:items-center ${
+        isSelected ? "bg-slate-100/80" : "hover:bg-slate-50"
+      }`}
+    >
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold uppercase tracking-wide text-slate-700">
+            {job.provider || "direct"}
+          </span>
+          <span
+            className={`rounded px-1.5 py-0.5 font-medium capitalize ${jobTypeCls}`}
+          >
+            {job.job_type}
+          </span>
+          {job.salary && (
+            <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">
+              {job.salary}
+            </span>
+          )}
+          {job.enrichment_status === "ENRICHED" && (
+            <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700">
+              Detail lengkap
+            </span>
+          )}
+        </div>
+
+        <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-slate-950">
+          {job.title}
+        </p>
+        <p className="truncate text-xs text-slate-500">{metaText}</p>
+      </div>
+
+      <span className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition group-hover:border-slate-300 group-hover:bg-slate-100 sm:self-center">
+        Lihat Detail
+        <ChevronRight className="h-3.5 w-3.5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-600" />
+      </span>
+    </button>
+  );
+}
+
 export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) {
   // Filter & Search States
   const [searchInput, setSearchInput] = useState("");
@@ -47,6 +131,9 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
   const [initialLoading, setInitialLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
 
+  // Selected Job Detail Modal State
+  const [selectedJob, setSelectedJob] = useState<DiscoveredJobItem | null>(null);
+
   // Quick Import & Sync States
   const [urlInput, setUrlInput] = useState("");
   const [importing, setImporting] = useState(false);
@@ -57,35 +144,45 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
 
   // Debounce keyword input (350ms)
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(searchInput);
-    }, 350);
+    const timer = setTimeout(() => setDebouncedQuery(searchInput), 350);
     return () => clearTimeout(timer);
   }, [searchInput]);
 
   // Reset & muat ulang halaman pertama setiap kali filter/keyword berubah
-  const loadFirstPage = useCallback(async () => {
-    setInitialLoading(true);
-    try {
-      const res = await fetchDiscoveredJobs({
-        q: debouncedQuery,
-        job_source: selectedSource,
-        job_type: selectedJobType,
-        limit: PAGE_LIMIT,
-        offset: 0,
-      });
-      setJobs(res.items);
-      setOffset(res.next_offset);
-      setHasMore(res.has_more);
-    } catch {
-      // Error sesi 401 ditangani otomatis oleh apiFetch
-    } finally {
-      setInitialLoading(false);
-    }
-  }, [debouncedQuery, selectedSource, selectedJobType]);
+  const loadFirstPage = useCallback(
+    async (signal?: AbortSignal) => {
+      setInitialLoading(true);
+      try {
+        const res = await fetchDiscoveredJobs(
+          {
+            q: debouncedQuery,
+            job_source: selectedSource,
+            job_type: selectedJobType,
+            limit: PAGE_LIMIT,
+            offset: 0,
+          },
+          signal
+        );
+        setJobs(res.items);
+        setOffset(res.next_offset);
+        setHasMore(res.has_more);
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name !== "AbortError") {
+          // Error sesi 401 ditangani otomatis oleh apiFetch
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setInitialLoading(false);
+        }
+      }
+    },
+    [debouncedQuery, selectedSource, selectedJobType]
+  );
 
   useEffect(() => {
-    void loadFirstPage();
+    const controller = new AbortController();
+    void loadFirstPage(controller.signal);
+    return () => controller.abort();
   }, [loadFirstPage]);
 
   // Muat halaman berikutnya secara halus saat sentinel mendekati viewport
@@ -110,7 +207,15 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
     } finally {
       setLoadingMore(false);
     }
-  }, [loadingMore, initialLoading, hasMore, debouncedQuery, selectedSource, selectedJobType, offset]);
+  }, [
+    loadingMore,
+    initialLoading,
+    hasMore,
+    debouncedQuery,
+    selectedSource,
+    selectedJobType,
+    offset,
+  ]);
 
   // IntersectionObserver dengan rootMargin 240px untuk pre-fetch sebelum menyentuh bawah
   useEffect(() => {
@@ -130,13 +235,19 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
     return () => observer.disconnect();
   }, [hasMore, loadingMore, initialLoading, loadNextPage]);
 
+  const handleCloseModal = useCallback(() => {
+    setSelectedJob(null);
+  }, []);
+
   async function handleImportUrl(e: React.FormEvent) {
     e.preventDefault();
-    if (!urlInput.trim()) return;
+    const targetUrl = urlInput.trim();
+    if (!targetUrl) return;
+
     setImporting(true);
     setNotice(null);
     try {
-      const res = await parseSingleJobUrl(urlInput.trim());
+      const res = await parseSingleJobUrl(targetUrl);
       setUrlInput("");
       setNotice(
         res.status === "duplicate"
@@ -146,7 +257,9 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
       await loadFirstPage();
       onDataMutated?.();
     } catch (err: unknown) {
-      setNotice(err instanceof Error ? err.message : "Gagal mengekstrak URL lowongan");
+      setNotice(
+        err instanceof Error ? err.message : "Gagal mengekstrak URL lowongan"
+      );
     } finally {
       setImporting(false);
     }
@@ -163,17 +276,13 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
       await loadFirstPage();
       onDataMutated?.();
     } catch (err: unknown) {
-      setNotice(err instanceof Error ? err.message : "Gagal menjalankan sinkronisasi");
+      setNotice(
+        err instanceof Error ? err.message : "Gagal menjalankan sinkronisasi"
+      );
     } finally {
       setSyncing(false);
     }
   }
-
-  const jobTypeBadgeStyle: Record<string, string> = {
-    remote: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20",
-    hybrid: "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20",
-    onsite: "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-500/20",
-  };
 
   return (
     <section className="rounded-xl border border-slate-200/80 bg-white shadow-sm">
@@ -181,9 +290,12 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-4">
         <div className="flex items-center gap-2">
           <Briefcase className="h-4 w-4 text-slate-500" />
-          <h2 className="text-sm font-semibold text-slate-900">Discovered Job Listings</h2>
+          <h2 className="text-sm font-semibold text-slate-900">
+            Discovered Job Listings
+          </h2>
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-            {jobs.length}{hasMore ? "+" : ""}
+            {jobs.length}
+            {hasMore ? "+" : ""}
           </span>
         </div>
 
@@ -215,6 +327,7 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
               <button
                 type="button"
                 onClick={() => setSearchInput("")}
+                aria-label="Hapus kata kunci"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
               >
                 <X className="h-3.5 w-3.5" />
@@ -228,14 +341,16 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
             <select
               value={selectedSource}
               onChange={(e) => setSelectedSource(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+              aria-label="Filter Job Source"
+              className="w-full truncate rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-8 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
             >
               <option value="all">All Job Sources</option>
               {sources.map((src) => (
                 <option key={src.id} value={src.id}>
-                  {src.source_name} ({src.provider})
+                  {src.provider.toUpperCase()} — {src.source_name}
                 </option>
               ))}
+              <option value="manual">Manual URL Import</option>
             </select>
           </div>
         </div>
@@ -263,12 +378,18 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
           </div>
 
           <span className="text-[11px] text-slate-400">
-            Sorted by: {debouncedQuery ? "Keyword match → Discovery date" : "Discovery date (newest)"}
+            Sorted by:{" "}
+            {debouncedQuery
+              ? "Keyword match → Discovery date"
+              : "Discovery date (newest)"}
           </span>
         </div>
 
         {/* Quick Import Single URL */}
-        <form onSubmit={handleImportUrl} className="flex flex-col gap-2 pt-1 sm:flex-row">
+        <form
+          onSubmit={handleImportUrl}
+          className="flex flex-col gap-2 pt-1 sm:flex-row"
+        >
           <div className="relative flex-1">
             <Link2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
@@ -289,19 +410,25 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
           </button>
         </form>
 
-        {notice && <p className="text-[11px] font-medium text-slate-700">{notice}</p>}
+        {notice && (
+          <p className="text-[11px] font-medium text-slate-700">{notice}</p>
+        )}
       </div>
 
       {/* Daftar Lowongan */}
       {initialLoading ? (
-        <div className="space-y-3 p-5">
+        <div className="divide-y divide-slate-100">
           {[1, 2, 3].map((n) => (
-            <div key={n} className="h-16 animate-pulse rounded-lg bg-slate-100" />
+            <div key={n} className="px-5 py-3.5">
+              <div className="h-14 animate-pulse rounded-lg bg-slate-100" />
+            </div>
           ))}
         </div>
       ) : jobs.length === 0 ? (
         <div className="p-8 text-center">
-          <p className="text-xs font-medium text-slate-700">Tidak ada lowongan yang sesuai filter</p>
+          <p className="text-xs font-medium text-slate-700">
+            Tidak ada lowongan yang sesuai filter
+          </p>
           <p className="mt-1 text-[11px] text-slate-500">
             Coba ubah kata kunci, sumber lowongan, atau klik Sync All Sources.
           </p>
@@ -309,65 +436,12 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
       ) : (
         <div className="divide-y divide-slate-100">
           {jobs.map((job) => (
-            <div
+            <JobListRow
               key={job.id}
-              className="flex flex-col justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-slate-50/80 sm:flex-row sm:items-center"
-            >
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-700">
-                    {job.provider || "direct"}
-                  </span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-medium capitalize ${
-                      jobTypeBadgeStyle[job.job_type] || jobTypeBadgeStyle.onsite
-                    }`}
-                  >
-                    {job.job_type}
-                  </span>
-                  {job.country_code && (
-                    <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">
-                      {job.country_code}
-                    </span>
-                  )}
-                  {job.user_labels?.map((lbl) => (
-                    <span
-                      key={lbl}
-                      className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800"
-                    >
-                      {lbl}
-                    </span>
-                  ))}
-                </div>
-
-                <p className="truncate text-xs font-semibold text-slate-900">{job.title}</p>
-                <p className="truncate text-[11px] text-slate-500">
-                  {job.company} {job.location ? `· ${job.location}` : ""} ·{" "}
-                  {new Date(job.discovered_at).toLocaleDateString("id-ID", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                </p>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-700">
-                  {job.status}
-                </span>
-                {job.source_url && (
-                  <a
-                    href={job.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Buka
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
-            </div>
+              job={job}
+              isSelected={selectedJob?.id === job.id}
+              onSelect={setSelectedJob}
+            />
           ))}
 
           {/* Sentinel Infinite Scroll */}
@@ -375,7 +449,7 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
             {loadingMore ? (
               <span className="inline-flex items-center gap-2 text-xs text-slate-500">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Memuat 15 lowongan berikutnya...
+                Memuat {PAGE_LIMIT} lowongan berikutnya...
               </span>
             ) : !hasMore ? (
               <span className="text-[11px] text-slate-400">
@@ -385,6 +459,9 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
           </div>
         </div>
       )}
+
+      {/* Modal Detail JobCard */}
+      {selectedJob && <JobCard job={selectedJob} onBack={handleCloseModal} />}
     </section>
   );
 }
