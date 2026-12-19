@@ -75,6 +75,39 @@ const KNOWN_HEADINGS = [
   "Why join us",
 ];
 
+/* Status fallback dianggap jika: */
+const FALLBACK_STATUSES = new Set([
+  "FALLBACK_HEADLINE",
+  "PENDING_URL_FETCH",
+  "FAILED",
+]);
+
+/* - enrichment_status bukan "ENRICHED"
+   - raw_description atau description_preview ada isinya, tapi kurang dari 280 karakter */
+function isFallbackJob(job: DiscoveredJobItem): boolean {
+  if (job.enrichment_status && FALLBACK_STATUSES.has(job.enrichment_status)) {
+    return true;
+  }
+  const textLen = (job.raw_description || job.description_preview || "").trim().length;
+  return job.enrichment_status !== "ENRICHED" && textLen > 0 && textLen < 280;
+}
+
+/* Jika source_url valid, gunakan itu. Jika tidak, buat URL pencarian Google dari title + company. */
+function getTargetJobUrl(job: DiscoveredJobItem): {
+  url: string;
+  isDirect: boolean;
+} {
+  const rawUrl = job.source_url?.trim();
+  if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
+    return { url: rawUrl, isDirect: true };
+  }
+  const query = encodeURIComponent(`${job.title} ${job.company}`.trim());
+  return {
+    url: `https://www.google.com/search?q=${query}`,
+    isDirect: false,
+  };
+}
+
 /**
  * Merapikan raw_description yang kadang menyatu menjadi 1 baris panjang
  * agar tampil sebagai metadata grid, subheading, dan paragraf terstruktur.
@@ -198,9 +231,22 @@ export function JobCard({ job, onBack }: JobCardProps) {
     };
   }, [onBack]);
 
+const fallbackMode = isFallbackJob(job);
+const { url: targetUrl, isDirect } = getTargetJobUrl(job);
+const inboxSummary = (
+  job.description_preview ||
+  job.raw_description ||
+  ""
+).trim();
+
   const parsed = useMemo(
-    () => parseStructuredDescription(job.raw_description || job.description_preview || ""),
-    [job.raw_description, job.description_preview]
+    () =>
+      fallbackMode
+        ? { metaPairs: [], sections: [] }
+        : parseStructuredDescription(
+            job.raw_description || job.description_preview || ""
+          ),
+    [fallbackMode, job.raw_description, job.description_preview]
   );
 
   const locationText = [job.location, job.country_code]
@@ -276,12 +322,12 @@ export function JobCard({ job, onBack }: JobCardProps) {
 
             {job.source_url && (
               <a
-                href={job.source_url}
+                href={targetUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-slate-800"
               >
-                Buka Lowongan
+                {isDirect ? "Buka Lowongan" : "Cari Lowongan Asli"}
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}
@@ -351,7 +397,40 @@ export function JobCard({ job, onBack }: JobCardProps) {
 
           {/* Isi Deskripsi Terformat */}
           <div className="mt-6 space-y-5">
-            {parsed.sections.length > 0 ? (
+            {fallbackMode ? (
+              <div className="space-y-4 rounded-xl border border-amber-200/80 bg-amber-50/50 p-4 sm:p-5">
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-amber-900">
+                    Ringkasan Singkat dari Inbox
+                  </p>
+                  <p className="text-[11px] text-amber-800/80">
+                    Detail penuh belum tersedia otomatis. Berikut cuplikan dari email pemberitahuan:
+                  </p>
+                </div>
+
+                {inboxSummary ? (
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-slate-800">
+                    {inboxSummary}
+                  </p>
+                ) : (
+                  <p className="text-sm italic text-slate-500">
+                    Tidak ada cuplikan deskripsi di dalam email.
+                  </p>
+                )}
+
+                <a
+                  href={targetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 shadow-sm transition hover:bg-slate-50"
+                >
+                  {isDirect
+                    ? "Lihat Detail di Halaman Sebenarnya"
+                    : "Cari Lowongan di Google"}
+                  <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
+                </a>
+              </div>
+            ) : parsed.sections.length > 0 ? (
               parsed.sections.map((sec, idx) => (
                 <section key={idx} className="space-y-2">
                   {sec.heading && (
