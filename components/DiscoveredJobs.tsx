@@ -18,11 +18,14 @@ import {
   type DiscoveredJobItem,
   type JobSourceItem,
 } from "@/lib/api";
+import { useReadState } from "@/hooks/useReadState";
 import { JobCard } from "@/components/JobCard";
 
 interface DiscoveredJobsProps {
   sources: JobSourceItem[];
   onDataMutated?: () => void;
+  tenantId?: string;
+  userId?: string;
 }
 
 const JOB_TYPE_OPTIONS = [
@@ -54,6 +57,7 @@ function formatDiscoveryDate(isoDate?: string | null): string | null {
 interface JobListRowProps {
   job: DiscoveredJobItem;
   isSelected: boolean;
+  isUnread?: boolean;
   onSelect: (job: DiscoveredJobItem) => void;
 }
 
@@ -61,7 +65,7 @@ interface JobListRowProps {
  * Baris ringkas reusable untuk daftar Discovered Jobs.
  * Menggunakan <button> native agar aksesibilitas keyboard (Enter/Space/Tab) rapi.
  */
-function JobListRow({ job, isSelected, onSelect }: JobListRowProps) {
+function JobListRow({ job, isSelected, onSelect, isUnread }: JobListRowProps) {
   const locationText = [job.location, job.country_code]
     .filter(Boolean)
     .join(", ");
@@ -78,7 +82,7 @@ function JobListRow({ job, isSelected, onSelect }: JobListRowProps) {
       onClick={() => onSelect(job)}
       aria-pressed={isSelected}
       className={`group flex w-full flex-col justify-between gap-2 px-5 py-3.5 text-left transition-colors sm:flex-row sm:items-center ${
-        isSelected ? "bg-slate-100/80" : "hover:bg-slate-50"
+        isSelected ? "bg-slate-50" : isUnread ? "bg-sky-50/30" : ""
       }`}
     >
       <div className="min-w-0 space-y-1">
@@ -103,9 +107,22 @@ function JobListRow({ job, isSelected, onSelect }: JobListRowProps) {
           )}
         </div>
 
-        <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-slate-950">
-          {job.title}
-        </p>
+        <div className="flex items-center gap-2">
+          {isUnread && (
+            <span
+              className="h-2 w-2 shrink-0 rounded-full bg-sky-500"
+              title="Lowongan baru belum dibuka"
+              aria-label="Belum dibaca"
+            />
+          )}
+          <p
+            className={`truncate text-xs ${
+              isUnread ? "font-bold text-slate-900" : "font-semibold text-slate-700"
+            }`}
+          >
+            {job.title}
+          </p>
+        </div>
         <p className="truncate text-xs text-slate-500">{metaText}</p>
       </div>
 
@@ -117,7 +134,7 @@ function JobListRow({ job, isSelected, onSelect }: JobListRowProps) {
   );
 }
 
-export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) {
+export function DiscoveredJobs({ sources, onDataMutated, tenantId, userId }: DiscoveredJobsProps) {
   // Filter & Search States
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -130,6 +147,14 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
   const [hasMore, setHasMore] = useState(true);
   const [initialLoading, setInitialLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+
+  // Read State Hooks
+  const { isUnread, markAsRead, markManyAsRead, unreadCount } = useReadState({
+    scope: "jobs",
+    tenantId,
+    userId,
+  });
+  const visibleUnreadCount = unreadCount(jobs.map((j) => j.id));
 
   // Selected Job Detail Modal State
   const [selectedJob, setSelectedJob] = useState<DiscoveredJobItem | null>(null);
@@ -297,6 +322,15 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
             {jobs.length}
             {hasMore ? "+" : ""}
           </span>
+          {visibleUnreadCount > 0 && (
+            <button
+              type="button"
+              onClick={() => markManyAsRead(jobs.map((j) => j.id))}
+              className="rounded-md px-2 py-0.5 text-[11px] font-medium text-sky-600 transition hover:bg-sky-50 hover:text-sky-700"
+            >
+              Tandai dibaca ({visibleUnreadCount})
+            </button>
+          )}
         </div>
 
         <button
@@ -440,7 +474,11 @@ export function DiscoveredJobs({ sources, onDataMutated }: DiscoveredJobsProps) 
               key={job.id}
               job={job}
               isSelected={selectedJob?.id === job.id}
-              onSelect={setSelectedJob}
+              isUnread={isUnread(job.id)}
+              onSelect={(selected) => {
+                markAsRead(selected.id);
+                setSelectedJob(selected);
+              }}
             />
           ))}
 

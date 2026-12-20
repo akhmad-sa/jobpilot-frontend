@@ -82,6 +82,9 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
   const [jobs, setJobs] = useState<DiscoveredJobItem[]>([]);
   const [sources, setSources] = useState<JobSourceItem[]>([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [totalJobsCount, setTotalJobsCount] = useState(0);
+  const [remoteJobsCount, setRemoteJobsCount] = useState(0);
+  const [readyScoringCount, setReadyScoringCount] = useState(0);
 
   const refreshHealth = useCallback(async () => {
     setIsRefreshing(true);
@@ -97,11 +100,21 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
     setLoadingData(true);
     try {
       const [jobsData, sourcesData] = await Promise.all([
-        fetchDiscoveredJobs({limit: 50}),
+        fetchDiscoveredJobs({ limit: 50 }),
         fetchJobSources(),
       ]);
-      setJobs(jobsData.items);
+      const items = jobsData.items ?? [];
+      setJobs(items);
       setSources(sourcesData);
+
+      setTotalJobsCount(jobsData.total_count ?? items.length);
+      setRemoteJobsCount(
+        jobsData.remote_count ?? items.filter((j) => j.is_remote).length
+      );
+      setReadyScoringCount(
+        jobsData.ready_for_scoring_count ??
+          items.filter((j) => j.status === "DISCOVERED").length
+      );
     } catch {
       // Penanganan sesi 401 sudah ditangani otomatis oleh apiFetch
     } finally {
@@ -129,15 +142,14 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
       ? "Phase 2 — Multi-Source Job Directory & Email Ingestion"
       : MODULE_DESCRIPTIONS[activeNav].phase;
 
-  // Kalkulasi metrik nyata dari data PostgreSQL Fase 2
-  const remoteJobsCount = jobs.filter((j) => j.is_remote).length;
   const activeSourcesCount = sources.filter((s) => s.is_active).length;
   const uniqueProvidersCount = new Set(
     jobs.map((j) => j.provider).filter(Boolean)
   ).size;
-  const discoveredQueueCount = jobs.filter(
-    (j) => j.status === "DISCOVERED"
-  ).length;
+  const remotePercentage =
+    totalJobsCount > 0
+      ? Math.round((remoteJobsCount / totalJobsCount) * 100)
+      : 0;
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -170,24 +182,20 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
               >
                 <MetricCard
                   label="Total Jobs Discovered"
-                  value={loadingData ? "..." : String(jobs.length)}
+                  value={loadingData ? "..." : String(totalJobsCount)}
                   trend={
                     uniqueProvidersCount > 0
                       ? `${uniqueProvidersCount} channels`
                       : "Standby"
                   }
-                  trendTone={jobs.length > 0 ? "positive" : "neutral"}
+                  trendTone={totalJobsCount > 0 ? "positive" : "neutral"}
                   subtitle="Deduplicated via SHA-256"
                   icon={Radar}
                 />
                 <MetricCard
                   label="Remote Opportunities"
                   value={loadingData ? "..." : String(remoteJobsCount)}
-                  trend={
-                    jobs.length > 0
-                      ? `${Math.round((remoteJobsCount / jobs.length) * 100)}% remote`
-                      : "0%"
-                  }
+                  trend={`${remotePercentage}% remote`}
                   trendTone={remoteJobsCount > 0 ? "positive" : "neutral"}
                   subtitle="Global & cross-border roles"
                   icon={Globe}
@@ -202,7 +210,7 @@ export function DashboardShell({ initialHealth }: DashboardShellProps) {
                 />
                 <MetricCard
                   label="Ready for AI Scoring"
-                  value={loadingData ? "..." : String(discoveredQueueCount)}
+                  value={loadingData ? "..." : String(readyScoringCount)}
                   trend="Phase 3 Queue"
                   trendTone="neutral"
                   subtitle="Status: DISCOVERED"

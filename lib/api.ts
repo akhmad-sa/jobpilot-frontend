@@ -56,6 +56,9 @@ export interface PaginatedJobsResponse {
   items: DiscoveredJobItem[];
   has_more: boolean;
   next_offset: number;
+  total_count?: number;
+  remote_count?: number;
+  ready_for_scoring_count?: number;
 }
 
 export interface JobQueryFilters {
