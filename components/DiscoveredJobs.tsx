@@ -18,6 +18,7 @@ import {
   type DiscoveredJobItem,
   type JobSourceItem,
 } from "@/lib/api";
+import { formatRelativePosted } from "@/lib/date";
 import { useReadState } from "@/hooks/useReadState";
 import { JobCard } from "@/components/JobCard";
 
@@ -69,8 +70,12 @@ function JobListRow({ job, isSelected, onSelect, isUnread }: JobListRowProps) {
   const locationText = [job.location, job.country_code]
     .filter(Boolean)
     .join(", ");
-  const dateText = formatDiscoveryDate(job.discovered_at);
-  const metaText = [job.company, locationText, dateText]
+  const postedMeta = formatRelativePosted(
+              job.posted_at ?? job.normalized_data?.posted_at,
+              job.email_received_at ?? job.normalized_data?.email_received_at,
+              job.discovered_at
+            );
+  const metaPrefix = [job.company, locationText]
     .filter(Boolean)
     .join(" · ");
   const jobTypeCls =
@@ -123,7 +128,19 @@ function JobListRow({ job, isSelected, onSelect, isUnread }: JobListRowProps) {
             {job.title}
           </p>
         </div>
-        <p className="truncate text-xs text-slate-500">{metaText}</p>
+        <p className="truncate text-xs text-slate-500">
+          {metaPrefix}
+          {metaPrefix ? " · " : ""}
+          <span
+            title={postedMeta.tooltip}
+            className="cursor-help whitespace-nowrap"
+          >
+            {postedMeta.label}
+            {postedMeta.isEstimated && (
+              <span className="ml-1 text-[10px] text-slate-400">(est.)</span>
+            )}
+          </span>
+        </p>
       </div>
 
       <span className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition group-hover:border-slate-300 group-hover:bg-slate-100 sm:self-center">

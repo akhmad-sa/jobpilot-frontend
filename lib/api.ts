@@ -50,6 +50,13 @@ export interface DiscoveredJobItem {
   user_labels: string[];
   status: string;
   discovered_at: string;
+  posted_at?: string | number | null;
+  email_received_at?: string | number | null;
+  normalized_data?: {
+    posted_at?: string | number | null;
+    email_received_at?: string | number | null;
+    [key: string]: unknown;
+  };
 }
 
 export interface PaginatedJobsResponse {
